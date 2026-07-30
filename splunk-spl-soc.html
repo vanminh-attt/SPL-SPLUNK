@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Splunk SPL cho SOC — Windows · Linux · auditd</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#0f141c; --ink-2:#182130; --ink-3:#22303f;
+  --paper:#ffffff; --paper-2:#f4f7f7;
+  --text:#182130; --muted:#5f6b7a; --faint:#93a0af;
+  --line:#e4e8ea; --line-2:#eef1f2;
+  --acc:#0e9384; --acc-2:#0a6f64; --acc-soft:rgba(14,147,132,.10);
+  --ok:#2f9e44; --ok-soft:rgba(47,158,68,.10);
+  --danger:#e03131; --danger-soft:rgba(224,49,49,.09);
+  --info:#1971c2; --info-soft:rgba(25,113,194,.09);
+  --warn:#c98a04; --warn-soft:rgba(232,169,12,.13);
+  --sans:'IBM Plex Sans',system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  --disp:'Sora',var(--sans);
+  --mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
+  --sb:290px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+body{margin:0;background:var(--paper);color:var(--text);font-family:var(--sans);font-size:15.5px;line-height:1.68;-webkit-font-smoothing:antialiased}
+a{color:var(--acc-2);text-decoration:none}a:hover{text-decoration:underline}
+code{font-family:var(--mono);font-size:.9em}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:3px}
+#prog{position:fixed;top:0;left:0;height:3px;width:0;background:var(--acc);z-index:60;transition:width .1s linear}
+
+.sb{position:fixed;top:0;left:0;bottom:0;width:var(--sb);background:var(--ink);color:#c4ccd6;display:flex;flex-direction:column;z-index:50}
+.brand{padding:22px 22px 15px;border-bottom:1px solid var(--ink-3)}
+.brand .ey{font-family:var(--mono);font-size:11px;letter-spacing:.15em;text-transform:uppercase;color:var(--acc);font-weight:500}
+.brand h1{font-family:var(--disp);font-weight:600;font-size:19px;color:#fff;margin:7px 0 4px;letter-spacing:-.01em;line-height:1.2}
+.brand .sub{font-size:12px;color:var(--faint);font-family:var(--mono)}
+.search{padding:13px 18px 9px}
+.search input{width:100%;background:var(--ink-2);border:1px solid var(--ink-3);color:#e8ecf1;font-family:var(--mono);font-size:12.5px;padding:9px 11px;border-radius:8px}
+.search input::placeholder{color:#697585}
+.search input:focus{outline:none;border-color:var(--acc)}
+.toc{flex:1;overflow-y:auto;padding:6px 12px 22px}
+.toc::-webkit-scrollbar{width:8px}.toc::-webkit-scrollbar-thumb{background:var(--ink-3);border-radius:8px}
+.toc a{display:flex;gap:11px;align-items:baseline;padding:7px 12px;border-radius:7px;color:#a6b0bd;font-size:13.5px;line-height:1.35}
+.toc a .n{font-family:var(--mono);font-size:11px;color:var(--faint);min-width:20px;font-weight:500}
+.toc a:hover{background:var(--ink-2);color:#eef1f5;text-decoration:none}
+.toc a.on{background:var(--acc-soft);color:#fff}.toc a.on .n{color:var(--acc)}
+.toc .grp{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#586472;padding:16px 12px 6px}
+.sbfoot{padding:12px 20px;border-top:1px solid var(--ink-3);font-size:11px;color:#586472;font-family:var(--mono)}
+
+.main{margin-left:var(--sb);max-width:930px;padding:0 44px 120px}
+.hero{padding:50px 0 30px;border-bottom:1px solid var(--line)}
+.crumb{font-family:var(--mono);font-size:11.5px;letter-spacing:.06em;color:var(--muted);text-transform:uppercase}
+.hero h2{font-family:var(--disp);font-weight:600;font-size:39px;line-height:1.1;letter-spacing:-.02em;margin:15px 0 13px;color:#0c1017}
+.hero .lead{font-size:17px;color:#3a4453;max-width:670px}
+.hero .tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+
+/* pipeline motif */
+.pipe{margin:28px 0 4px;background:var(--ink);border-radius:12px;overflow:hidden;box-shadow:0 18px 40px -22px rgba(15,20,28,.5)}
+.pipe .bar{display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--ink-2);border-bottom:1px solid var(--ink-3)}
+.pipe .bar .dot{width:10px;height:10px;border-radius:50%;background:#333f4e}
+.pipe .bar .lg{margin-left:8px;font-family:var(--mono);font-size:11px;color:#8b95a8}
+.pipe pre{margin:0;padding:16px 18px;font-family:var(--mono);font-size:13px;line-height:1.9;color:#c7cfdb;overflow-x:auto}
+.pipe .pp{color:var(--acc);font-weight:700}
+.pipe .cmd{color:#7fd1c4}.pipe .fld{color:#e4b877}.pipe .str{color:#8fd3a0}.pipe .an{color:#6b7891}
+.pipe .an{color:#6b7891;font-style:italic}
+
+.sec{padding:46px 0 8px;border-bottom:1px solid var(--line-2)}
+.sec:last-child{border-bottom:none}
+.sec-h{display:flex;align-items:baseline;gap:15px;margin-bottom:6px}
+.sec-h .num{font-family:var(--mono);font-size:13px;font-weight:700;color:var(--acc);border:1px solid var(--acc);border-radius:7px;padding:3px 9px;line-height:1}
+.sec-h h3{font-family:var(--disp);font-weight:600;font-size:25px;letter-spacing:-.01em;margin:0;color:#121821}
+.sub{color:var(--muted);font-size:15px;margin:2px 0 18px}
+.sec h4{font-family:var(--disp);font-weight:600;font-size:16.5px;color:#19212c;margin:26px 0 8px}
+.sec h5{font-family:var(--mono);font-weight:600;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--acc-2);margin:18px 0 6px}
+.sec p{margin:10px 0}
+.sec ul.plain{list-style:none;padding:0;margin:12px 0}
+.sec ul.plain li{position:relative;padding:4px 0 4px 22px;margin:3px 0}
+.sec ul.plain li::before{content:"|";position:absolute;left:5px;color:var(--acc);font-weight:700;top:4px}
+.sec strong{color:#121821;font-weight:600}
+.lead-in{font-weight:600;color:#121821}
+ol{padding-left:20px}ol li{margin:5px 0}
+
+.code{margin:15px 0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--ink)}
+.code .cbar{display:flex;align-items:center;padding:8px 13px;background:var(--ink-2);border-bottom:1px solid var(--ink-3)}
+.code .cl{font-family:var(--mono);font-size:11px;color:#8b95a8;letter-spacing:.04em}
+.code .cc{margin-left:auto;font-family:var(--mono);font-size:11px;color:#a6b0bd;background:var(--ink-3);border:none;padding:4px 11px;border-radius:6px;cursor:pointer}
+.code .cc:hover{background:#2c3a4b;color:#fff}
+.code .cc.done{color:var(--ok)}
+.code pre{margin:0;padding:14px 16px;overflow-x:auto;font-family:var(--mono);font-size:12.6px;line-height:1.72;color:#cbd4e0}
+.code pre::-webkit-scrollbar{height:8px}.code pre::-webkit-scrollbar-thumb{background:var(--ink-3);border-radius:8px}
+.cm{color:#6b7891}.pp{color:#4fd0bd;font-weight:600}.cmd{color:#7fd1c4}.fld{color:#e4b877}.st{color:#8fd3a0}.nm{color:#f0a878}
+
+.tw{margin:15px 0;border:1px solid var(--line);border-radius:10px;overflow:hidden;overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13.4px}
+th{background:var(--paper-2);text-align:left;padding:10px 13px;font-family:var(--mono);font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);font-weight:600;border-bottom:1px solid var(--line)}
+td{padding:9px 13px;border-bottom:1px solid var(--line-2);vertical-align:top}
+tr:last-child td{border-bottom:none}
+td code{background:var(--paper-2);padding:1px 5px;border-radius:4px;color:var(--acc-2)}
+td.mono{font-family:var(--mono);font-size:12.4px}
+
+.note{margin:15px 0;padding:13px 16px 13px 15px;border-left:3px solid var(--info);background:var(--info-soft);border-radius:0 8px 8px 0}
+.note.warn{border-color:var(--warn);background:var(--warn-soft)}
+.note.ok{border-color:var(--ok);background:var(--ok-soft)}
+.note.danger{border-color:var(--danger);background:var(--danger-soft)}
+.note .lbl{font-family:var(--mono);font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;font-weight:600;color:var(--info);margin-bottom:3px}
+.note.warn .lbl{color:var(--warn)}.note.ok .lbl{color:var(--ok)}.note.danger .lbl{color:var(--danger)}
+.note p{margin:4px 0}.note code{background:rgba(255,255,255,.6);padding:1px 5px;border-radius:4px}
+
+.tag{display:inline-block;font-family:var(--mono);font-size:11.5px;padding:4px 10px;border-radius:20px;background:var(--paper-2);border:1px solid var(--line);color:#3a4453}
+.tag.a{background:var(--acc-soft);border-color:rgba(14,147,132,.3);color:var(--acc-2)}
+.prow{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}
+.pill{font-family:var(--mono);font-size:12px;padding:5px 11px;border:1px solid var(--line);border-radius:7px;color:#3a4453;background:#fff}
+
+.topbar{display:none}.ov{display:none}
+@media (max-width:1040px){
+  :root{--sb:0px}
+  .sb{transform:translateX(-300px);width:290px;transition:transform .22s ease}
+  .sb.open{transform:none;box-shadow:20px 0 50px -20px rgba(0,0,0,.4)}
+  .ov.show{display:block;position:fixed;inset:0;background:rgba(10,13,20,.5);z-index:45}
+  .main{margin-left:0;max-width:100%;padding:0 18px 100px}
+  .topbar{display:flex;align-items:center;gap:12px;position:sticky;top:0;background:rgba(255,255,255,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:11px 16px;z-index:40}
+  .topbar button{background:var(--ink);color:#fff;border:none;width:38px;height:38px;border-radius:9px;font-size:17px;cursor:pointer}
+  .topbar .t{font-family:var(--disp);font-weight:600;font-size:14px}
+  .hero{padding:28px 0 22px}.hero h2{font-size:29px}
+}
+#backtop{position:fixed;right:22px;bottom:22px;width:42px;height:42px;border-radius:11px;background:var(--ink);color:#fff;border:none;cursor:pointer;font-size:17px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:40}
+#backtop.show{opacity:1;pointer-events:auto}
+</style>
+</head>
+<body>
+<div id="prog"></div>
+<div class="ov" id="ov"></div>
+<div class="topbar"><button id="ham" aria-label="Mở mục lục">☰</button><span class="t">Splunk SPL · SOC</span></div>
+
+<aside class="sb" id="sb">
+  <div class="brand">
+    <div class="ey">SOC Detection Reference</div>
+    <h1>Splunk SPL: Windows · Linux · auditd</h1>
+    <div class="sub">index=windows · index=linux</div>
+  </div>
+  <div class="search"><input id="q" type="text" placeholder="Tìm phần, EventCode, lệnh… (/)" autocomplete="off"></div>
+  <nav class="toc" id="toc">
+    <div class="grp">Nền tảng</div>
+    <a href="#s01"><span class="n">01</span><span>SPL trong 5 phút</span></a>
+    <a href="#s02"><span class="n">02</span><span>Kiểm tra môi trường của BẠN</span></a>
+    <div class="grp">Windows</div>
+    <a href="#s03"><span class="n">03</span><span>Đăng nhập &amp; tài khoản</span></a>
+    <a href="#s04"><span class="n">04</span><span>Tiến trình (4688 · Sysmon 1)</span></a>
+    <a href="#s05"><span class="n">05</span><span>Sysmon: mạng · file · registry · DNS</span></a>
+    <a href="#s06"><span class="n">06</span><span>PowerShell</span></a>
+    <a href="#s07"><span class="n">07</span><span>Persistence &amp; né tránh</span></a>
+    <div class="grp">Linux &amp; auditd</div>
+    <a href="#s08"><span class="n">08</span><span>Hiểu cấu trúc sự kiện auditd</span></a>
+    <a href="#s09"><span class="n">09</span><span>Bộ SPL Linux</span></a>
+    <a href="#s10"><span class="n">10</span><span>Neo23x0/auditd: cài &amp; áp dụng</span></a>
+    <div class="grp">Vận hành</div>
+    <a href="#s11"><span class="n">11</span><span>Từ search đến alert</span></a>
+    <a href="#scheat"><span class="n">A</span><span>Cheat sheet &amp; tài nguyên</span></a>
+  </nav>
+  <div class="sbfoot">v1.0 · vi · kiểm chứng theo docs Splunk</div>
+</aside>
+
+<main class="main">
+  <section class="hero">
+    <div class="crumb">SOC Detection Engineering · Splunk</div>
+    <h2>Từ log thô đến phát hiện, bằng đường ống SPL</h2>
+    <p class="lead">SPL đọc từ trái sang phải, mỗi dấu <strong style="color:var(--acc-2)">|</strong> là một "trạm" xử lý: chọn dữ liệu → biến đổi → gom nhóm → lọc → trình bày. Nắm được nhịp đường ống này là viết được mọi query. Dưới đây là toàn bộ: cách viết SPL, bộ query chuẩn cho Windows &amp; Linux, và cách áp dụng bộ rule auditd của Neo23x0.</p>
+
+    <div class="pipe">
+      <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="lg">giải phẫu một đường ống SPL</span></div>
+<pre><span class="fld">index</span>=windows <span class="fld">sourcetype</span>=WinEventLog:Security <span class="fld">EventCode</span>=<span class="str">4625</span>   <span class="an"># chọn dữ liệu</span>
+<span class="pp">|</span> <span class="cmd">stats</span> count <span class="cmd">by</span> Account_Name, Source_Network_Address        <span class="an"># gom nhóm</span>
+<span class="pp">|</span> <span class="cmd">where</span> count &gt; <span class="str">10</span>                                        <span class="an"># lọc</span>
+<span class="pp">|</span> <span class="cmd">sort</span> - count                                            <span class="an"># sắp xếp</span></pre>
+    </div>
+    <p class="sub" style="margin-top:10px">↑ "Tài khoản nào bị đăng nhập thất bại &gt; 10 lần, từ IP nào" — brute-force detection cơ bản. Mỗi phần trong tài liệu đều theo đúng khuôn này.</p>
+
+    <div class="tags">
+      <span class="tag a">SPL</span><span class="tag">Windows Event Log</span><span class="tag">Sysmon</span>
+      <span class="tag">PowerShell</span><span class="tag">auditd</span><span class="tag">Neo23x0</span>
+    </div>
+  </section>
+
+  <!-- ===== 01 ===== -->
+  <section class="sec" id="s01">
+    <div class="sec-h"><span class="num">01</span><h3>SPL trong 5 phút</h3></div>
+    <p class="sub">Một câu SPL là một dây chuyền. Dữ liệu đi vào từ base search, rồi chảy qua từng lệnh sau mỗi dấu <code>|</code>, mỗi lệnh biến đổi tập kết quả cho lệnh sau.</p>
+
+    <h4>Các lệnh xương sống</h4>
+    <div class="tw"><table>
+      <thead><tr><th>Lệnh</th><th>Làm gì</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">search</td><td>Base search (phần trước dấu <code>|</code> đầu tiên): chọn index, sourcetype, điều kiện. <strong>Lọc càng sớm càng nhanh.</strong></td></tr>
+        <tr><td class="mono">fields</td><td>Giữ/bỏ field (<code>| fields Image, User</code>) — tăng tốc đáng kể.</td></tr>
+        <tr><td class="mono">stats</td><td>Gom nhóm &amp; tính: <code>count</code>, <code>dc()</code> (đếm distinct), <code>values()</code>, <code>sum()</code>, <code>min/max()</code> … kèm <code>by</code>.</td></tr>
+        <tr><td class="mono">eval</td><td>Tạo/biến đổi field: <code>| eval hour=strftime(_time,"%H")</code>.</td></tr>
+        <tr><td class="mono">where</td><td>Lọc sau khi đã tính (dùng biểu thức): <code>| where count &gt; 10</code>.</td></tr>
+        <tr><td class="mono">rex</td><td>Trích field bằng regex: <code>| rex "user=(?&lt;usr&gt;\w+)"</code>.</td></tr>
+        <tr><td class="mono">table / sort / dedup</td><td>Trình bày, sắp xếp, khử trùng lặp.</td></tr>
+        <tr><td class="mono">top / rare</td><td>Nhanh gọn cho "phổ biến nhất / hiếm nhất" (hiếm = hay đáng ngờ).</td></tr>
+        <tr><td class="mono">timechart</td><td>Thống kê theo thời gian (vẽ biểu đồ).</td></tr>
+        <tr><td class="mono">eventstats / streamstats</td><td>Thêm cột thống kê mà <em>không</em> gộp mất dòng gốc (baseline, phát hiện bất thường).</td></tr>
+        <tr><td class="mono">tstats</td><td>Cực nhanh — chạy trên metadata/datamodel đã tăng tốc. Dùng cho dashboard/khối lượng lớn.</td></tr>
+        <tr><td class="mono">lookup</td><td>Làm giàu dữ liệu bằng bảng ngoài (vd IP → nhãn threat intel).</td></tr>
+      </tbody>
+    </table></div>
+
+    <h4>Xây một query theo từng nấc</h4>
+    <div class="code"><div class="cbar"><span class="cl">spl · từng bước</span><button class="cc">Copy</button></div><pre><span class="cm"># B1: base search — lọc ngay tại nguồn (nhanh nhất)</span>
+index=windows sourcetype=WinEventLog:Security EventCode=4625
+
+<span class="cm"># B2: gom nhóm để thấy bức tranh</span>
+index=windows sourcetype=WinEventLog:Security EventCode=4625
+| stats count by Account_Name, Source_Network_Address
+
+<span class="cm"># B3: chỉ giữ cái đáng chú ý + thêm mốc thời gian</span>
+index=windows sourcetype=WinEventLog:Security EventCode=4625
+| stats count min(_time) as first max(_time) as last
+        by Account_Name, Source_Network_Address
+| where count &gt; 10
+| convert ctime(first) ctime(last)
+| sort - count</pre></div>
+
+    <div class="note ok">
+      <div class="lbl">Ba nguyên tắc để SPL nhanh &amp; đúng</div>
+      <p><strong>1.</strong> Lọc ở base search (index + sourcetype + EventCode) trước, đừng để tới <code>| where</code> mới lọc thứ có thể lọc sớm. <strong>2.</strong> <code>stats</code> nhanh hơn <code>transaction</code>; tránh <code>join</code> khi có cách khác. <strong>3.</strong> Luôn khai <code>index=</code> — không có nó Splunk quét mọi index.</p>
+    </div>
+  </section>
+
+  <!-- ===== 02 ===== -->
+  <section class="sec" id="s02">
+    <div class="sec-h"><span class="num">02</span><h3>Kiểm tra môi trường của BẠN <span style="font-size:15px;color:var(--danger)">(đọc trước khi copy query)</span></h3></div>
+    <p class="sub">Đây là phần quan trọng nhất. Tên <strong>sourcetype</strong> và <strong>field</strong> trong các query bên dưới phụ thuộc vào TA (add-on) và cấu hình của bạn. Nếu không khớp, query trả về rỗng — không phải vì query sai, mà vì tên field ở máy bạn khác. Hãy tự soi trước.</p>
+
+    <h4>1 · Bạn thực sự có những sourcetype nào?</h4>
+    <div class="code"><div class="cbar"><span class="cl">spl · khám phá sourcetype</span><button class="cc">Copy</button></div><pre>index=windows | stats count by sourcetype
+index=linux   | stats count by sourcetype</pre></div>
+    <p>Ghi lại tên chính xác. Ví dụ Windows thường thấy: <code>WinEventLog:Security</code>, <code>WinEventLog:Application</code>, <code>WinEventLog:Microsoft-Windows-Sysmon/Operational</code>, <code>WinEventLog:Microsoft-Windows-PowerShell/Operational</code>. Nếu forwarder bật <code>renderXml=true</code>, tiền tố đổi thành <code>XmlWinEventLog:…</code>.</p>
+
+    <h4>2 · Field tên gì? Soi 1 sự kiện</h4>
+    <div class="code"><div class="cbar"><span class="cl">spl · soi field</span><button class="cc">Copy</button></div><pre><span class="cm"># Xem mọi field của một sự kiện mẫu</span>
+index=windows sourcetype=WinEventLog:Security EventCode=4688 | head 1
+<span class="cm"># hoặc thống kê độ phủ field</span>
+index=linux | head 1000 | fieldsummary | table field count</pre></div>
+
+    <div class="note warn">
+      <div class="lbl">Ba khác biệt hay làm query "rỗng"</div>
+      <p><strong>EventCode:</strong> ở cả bản thường lẫn XML, field mã sự kiện thường là <code>EventCode</code> (không phải <code>EventID</code>). Cứ kiểm chứng.</p>
+      <p><strong>Security ≠ Sysmon:</strong> log Security dùng field kiểu <code>Account_Name</code>, <code>New_Process_Name</code> (gạch dưới, do TA Windows tách từ message); còn Sysmon dùng <code>Image</code>, <code>CommandLine</code>, <code>ParentImage</code> (tên gốc XML). Đừng trộn.</p>
+      <p><strong>Sysmon phải có TA đúng:</strong> nếu bạn chỉ thấy <em>XML thô</em> mà không có <code>Image</code>/<code>CommandLine</code>, nghĩa là thiếu <em>Splunk Add-on for Sysmon</em> hoặc sourcetype bị gán sai (vd <code>XmlWinEventLog</code> chung chung thay vì <code>XmlWinEventLog:Microsoft-Windows-Sysmon/Operational</code>). Sửa sourcetype thì field mới bung ra.</p>
+    </div>
+
+    <h4>3 · auditd — sourcetype &amp; chất lượng field</h4>
+    <p>Sourcetype auditd tuỳ cấu hình: hay gặp <code>linux_audit</code> hoặc <code>linux:audit</code> (đôi khi <code>auditd</code>). Xác định của bạn rồi thay vào các query Phần 09.</p>
+    <div class="note">
+      <div class="lbl">Thành thật về auditd trên Splunk</div>
+      <p>Field trích sẵn cho auditd trong <em>Splunk_TA_nix</em> vốn <strong>không hoàn hảo</strong> — ví dụ trường lệnh (<code>proctitle</code>/<code>command</code>) có thể bị cắt sau dấu cách đầu. Nhiều team dùng add-on chuyên cho auditd để tách field tốt hơn. Ngoài ra nên đặt <code>log_format=ENRICHED</code> trong <code>/etc/audit/auditd.conf</code> để Splunk map CIM đúng (phân giải sẵn uid/gid/syscall). Chi tiết ở Phần 10.</p>
+    </div>
+    <p class="sub" style="margin-top:8px">Quy ước trong tài liệu: nếu field ở máy bạn khác, cứ đổi tên field trong query cho khớp — logic giữ nguyên.</p>
+  </section>
+
+  <!-- ===== 03 ===== -->
+  <section class="sec" id="s03">
+    <div class="sec-h"><span class="num">03</span><h3>Windows — Đăng nhập &amp; tài khoản</h3></div>
+    <p class="sub">Nguồn: <code>sourcetype=WinEventLog:Security</code>. Field kiểu <code>Account_Name</code>, <code>Logon_Type</code>… (bản classic). Kiểm tra tên field theo Phần 02.</p>
+
+    <div class="tw"><table>
+      <thead><tr><th class="mono">EventCode</th><th>Ý nghĩa</th><th class="mono">EventCode</th><th>Ý nghĩa</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">4624 / 4625</td><td>Đăng nhập OK / thất bại</td><td class="mono">4672</td><td>Đăng nhập có quyền đặc biệt (admin)</td></tr>
+        <tr><td class="mono">4720 / 4726</td><td>Tạo / xoá tài khoản</td><td class="mono">4740</td><td>Khoá tài khoản</td></tr>
+        <tr><td class="mono">4728 / 4732</td><td>Thêm vào nhóm (global/local)</td><td class="mono">4768 / 4769</td><td>Kerberos TGT / service ticket</td></tr>
+        <tr><td class="mono">4648</td><td>Đăng nhập bằng cred tường minh</td><td class="mono">4771 / 4776</td><td>Kerberos preauth fail / NTLM</td></tr>
+      </tbody>
+    </table></div>
+
+    <h5>Brute-force &amp; password spray</h5>
+    <div class="code"><div class="cbar"><span class="cl">spl</span><button class="cc">Copy</button></div><pre><span class="cm"># Nhiều lần thất bại theo tài khoản + IP nguồn</span>
+index=windows sourcetype=WinEventLog:Security EventCode=4625
+| stats count min(_time) as first max(_time) as last
+        values(Logon_Type) as logon_types
+        by Account_Name, Source_Network_Address
+| where count &gt; 10
+| convert ctime(first) ctime(last) | sort - count
+
+<span class="cm"># Password spray: 1 IP thử NHIỀU tài khoản (ít lần mỗi acc)</span>
+index=windows sourcetype=WinEventLog:Security EventCode=4625
+| stats dc(Account_Name) as accounts count by Source_Network_Address
+| where accounts &gt; 10 | sort - accounts</pre></div>
+
+    <h5>Đăng nhập thành công đáng ngờ</h5>
+    <div class="code"><div class="cbar"><span class="cl">spl</span><button class="cc">Copy</button></div><pre><span class="cm"># RDP (Type 10) &amp; network (Type 3) logon</span>
+index=windows sourcetype=WinEventLog:Security EventCode=4624 Logon_Type IN (3,10)
+| stats count by Account_Name, Logon_Type, Source_Network_Address, ComputerName
+| sort - count
+
+<span class="cm"># Đăng nhập admin (quyền đặc biệt)</span>
+index=windows sourcetype=WinEventLog:Security EventCode=4672
+| stats count by Account_Name, ComputerName | sort - count</pre></div>
+
+    <h5>Thay đổi tài khoản &amp; nhóm quyền cao</h5>
+    <div class="code"><div class="cbar"><span class="cl">spl</span><button class="cc">Copy</button></div><pre><span class="cm"># Tạo/xoá user; ai thao tác (Subject) trên ai (Target)</span>
+index=windows sourcetype=WinEventLog:Security EventCode IN (4720,4726,4738)
+| table _time, EventCode, Subject_Account_Name, Target_Account_Name, ComputerName
+
+<span class="cm"># Thêm người vào nhóm quản trị</span>
+index=windows sourcetype=WinEventLog:Security EventCode IN (4728,4732)
+  Group_Name IN ("Administrators","Domain Admins","Enterprise Admins")
+| table _time, Subject_Account_Name, Member_Name, Group_Name, ComputerName
+
+<span class="cm"># Khoá tài khoản (dấu hiệu brute hoặc lỗi cấu hình)</span>
+index=windows sourcetype=WinEventLog:Security EventCode=4740
+| stats count by Account_Name, ComputerName | sort - count</pre></div>
+
+    <h5>Kerberoasting (thô)</h5>
+    <div class="code"><div class="cbar"><span class="cl">spl</span><button class="cc">Copy</button></div><pre><span class="cm"># 4769 xin nhiều service ticket mã hoá RC4 (0x17) = nghi Kerberoast</span>
+index=windows sourcetype=WinEventLog:Security EventCode=4769 Ticket_Encryption_Type=0x17
+| stats dc(Service_Name) as svc count by Account_Name
+| where svc &gt; 5 | sort - svc</pre></div>
+    <div class="note"><div class="lbl">Lưu ý</div><p>Tên field 4769 (<code>Service_Name</code>, <code>Ticket_Encryption_Type</code>) tuỳ TA; nếu rỗng, soi 1 sự kiện 4769 để lấy đúng tên.</p></div>
+  </section>
+
+  <!-- ===== 04 ===== -->
+  <section class="sec" id="s04">
+    <div class="sec-h"><span class="num">04</span><h3>Windows — Tiến trình (4688 · Sysmon 1)</h3></div>
+    <p class="sub">Hai nguồn: Security <code>EventCode=4688</code> (field <code>New_Process_Name</code>, <code>Creator_Process_Name</code>, <code>Process_Command_Line</code>) và Sysmon <code>EventCode=1</code> (field <code>Image</code>, <code>CommandLine</code>, <code>ParentImage</code>). Sysmon giàu hơn — ưu tiên nếu có.</p>
+
+    <h5>Tiến trình hiếm = ưu tiên săn</h5>
+    <div class="code"><div class="cbar"><span class="cl">spl · sysmon</span><button class="cc">Copy</button></div><pre>index=windows sourcetype="WinEventLog:Microsoft-Windows-Sysmon/Operational" EventCode=1
+| stats count dc(Computer) as hosts values(CommandLine) as cmds by Image
+| sort count
+<span class="cm"># count thấp + ít host = bất thường, xem trước</span></pre></div>
+
+    <h5>Quan hệ cha–con bất thường (Office đẻ shell)</h5>
+    <div class="code"><div class="cbar"><span class="cl">spl · sysmon</span><button class="cc">Copy</button></div><pre>index=windows sourcetype="WinEventLog:Microsoft-Windows-Sysmon/Operational" EventCode=1
+  ParentImage IN ("*winword.exe","*excel.exe","*powerpnt.exe","*outlook.exe")
+  Image IN ("*cmd.exe","*powershell.exe","*wscript.exe","*cscript.exe","*mshta.exe")
+| table _time, Computer, User, ParentImage, Image, CommandLine</pre></div>
+
+    <h5>LOLBins &amp; dòng lệnh đáng ngờ</h5>
+    <div class="code"><div class="cbar"><span class="cl">spl · sysmon</span><button class="cc">Copy</button></div><pre>index=windows sourcetype="WinEventLog:Microsoft-Windows-Sysmon/Operational" EventCode=1
+  Image IN ("*rundll32.exe","*regsvr32.exe","*mshta.exe","*certutil.exe",
+            "*bitsadmin.exe","*wmic.exe","*cscript.exe","*wscript.exe")
+| table _time, Computer, User, Image, CommandLine, ParentImage
+
+<span class="cm"># Dòng lệnh có dấu hiệu tải/exec/ẩn</span>
+index=windows sourcetype="WinEventLog:Microsoft-Windows-Sysmon/Operational" EventCode=1
+  (CommandLine="*-enc*" OR CommandLine="*FromBase64String*"
+   OR CommandLine="*DownloadString*" OR CommandLine="*IEX*"
+   OR CommandLine="*-nop*" OR CommandLine="*hidden*")
+| table _time, Computer, User, Image, CommandLine</pre></div>
+
+    <h5>Thực thi từ thư mục "bẩn"</h5>
+    <div class="code"><div class="cbar"><span class="cl">spl · sysmon</span><button class="cc">Copy</button></div><pre>index=windows sourcetype="WinEventLog:Microsoft-Windows-Sysmon/Operational" EventCode=1
+  Image IN ("*\\Temp\\*","*\\AppData\\*","*\\Downloads\\*","*\\Public\\*","*\\ProgramData\\*")
+| stats count by Image, CommandLine, User, Computer | sort - count</pre></div>
+  </section>
+
+  <!-- ===== 05 ===== -->
+  <section class="sec" id="s05">
+    <div class="sec-h"><span class="num">05</span><h3>Windows — Sysmon: mạng · file · registry · DNS</h3></div>
+    <p class="sub">Sysmon phân loại theo <code>EventCode</code>: 3 mạng · 7 image load · 8 remote thread · 10 process access · 11 file create · 13 registry · 22 DNS.</p>
+
+    <h5>Kết nối mạng theo tiến trình (EventCode 3)</h5>
+    <div class="code"><div class="cbar"><span class="cl">spl · sysmon</span><button class="cc">Copy</button></div><pre>index=windows sourcetype="WinEventLog:Microsoft-Windows-Sysmon/Operational" EventCode=3
+| stats count values(DestinationPort) as ports dc(DestinationIp) as dst_ips
+        by Image, User, Computer
+| sort - count
+<span class="cm"># Tiến trình lạ mở kết nối ra ngoài, hoặc cổng bất thường</span></pre></div>
+
+    <h5>Truy vấn DNS (EventCode 22) — beaconing / domain lạ</h5>
+    <div class="code"><div class="cbar"><span class="cl">spl · sysmon</span><button class="cc">Copy</button></div><pre>index=windows sourcetype="WinEventLog:Microsoft-Windows-Sysmon/Operational" EventCode=22
+| stats count dc(QueryName) as uniq_domains by Image, Computer
+| where uniq_domains &gt; 50 | sort - uniq_domains
+<span class="cm"># Số domain lạ cao từ 1 tiến trình = nghi DGA/tunnel</span></pre></div>
+
+    <h5>Truy cập LSASS (EventCode 10) — nghi dump credential</h5>
+    <div class="code"><div class="cbar"><span class="cl">spl · sysmon</span><button class="cc">Copy</button></div><pre>index=windows sourcetype="WinEventLog:Microsoft-Windows-Sysmon/Operational" EventCode=10
+  TargetImage="*lsass.exe"
+  GrantedAccess IN ("0x1010","0x1410","0x1438","0x143a","0x1fffff")
+| table _time, Computer, SourceImage, GrantedAccess, CallTrace</pre></div>
+
+    <h5>File tạo ở startup / registry Run (persistence)</h5>
+    <div class="code"><div class="cbar"><span class="cl">spl · sysmon</span><button class="cc">Copy</button></div><pre><span class="cm"># File rơi vào Startup</span>
+index=windows sourcetype="WinEventLog:Microsoft-Windows-Sysmon/Operational" EventCode=11
+  TargetFilename="*\\Start Menu\\Programs\\Startup\\*"
+| table _time, Computer, Image, TargetFilename
+
+<span class="cm"># Ghi khoá Run/RunOnce trong registry (EventCode 13)</span>
+index=windows sourcetype="WinEventLog:Microsoft-Windows-Sysmon/Operational" EventCode=13
+  TargetObject IN ("*\\CurrentVersion\\Run\\*","*\\CurrentVersion\\RunOnce\\*")
+| table _time, Computer, Image, TargetObject, Details</pre></div>
+
+    <h5>Chèn tiến trình (EventCode 8)</h5>
+    <div class="code"><div class="cbar"><span class="cl">spl · sysmon</span><button class="cc">Copy</button></div><pre>index=windows sourcetype="WinEventLog:Microsoft-Windows-Sysmon/Operational" EventCode=8
+| table _time, Computer, SourceImage, TargetImage, StartFunction</pre></div>
+  </section>
+
+  <!-- ===== 06 ===== -->
+  <section class="sec" id="s06">
+    <div class="sec-h"><span class="num">06</span><h3>Windows — PowerShell</h3></div>
+    <p class="sub">Nguồn: <code>sourcetype=WinEventLog:Microsoft-Windows-PowerShell/Operational</code>. Then chốt là <code>EventCode=4104</code> (Script Block Logging) với field <code>ScriptBlockText</code>. Nhớ bật Script Block Logging qua GPO (xem sổ tay Purple Team).</p>
+
+    <div class="code"><div class="cbar"><span class="cl">spl · powershell</span><button class="cc">Copy</button></div><pre><span class="cm"># Script block chứa dấu hiệu tấn công</span>
+index=windows sourcetype="WinEventLog:Microsoft-Windows-PowerShell/Operational" EventCode=4104
+  (ScriptBlockText="*IEX*" OR ScriptBlockText="*Invoke-Expression*"
+   OR ScriptBlockText="*DownloadString*" OR ScriptBlockText="*FromBase64String*"
+   OR ScriptBlockText="*Net.WebClient*" OR ScriptBlockText="*-enc*"
+   OR ScriptBlockText="*Invoke-Mimikatz*" OR ScriptBlockText="*bypass*")
+| table _time, Computer, User, ScriptBlockText
+
+<span class="cm"># Đếm & xếp hạng theo host để thấy điểm nóng</span>
+index=windows sourcetype="WinEventLog:Microsoft-Windows-PowerShell/Operational" EventCode=4104
+  ScriptBlockText="*FromBase64String*"
+| stats count by Computer, User | sort - count</pre></div>
+
+    <div class="note warn">
+      <div class="lbl">Về giải mã Base64 trong SPL</div>
+      <p>SPL lõi <strong>không</strong> có hàm giải mã Base64 sẵn. Bạn có thể <em>phát hiện</em> lệnh mã hoá (như trên), còn để giải mã thì dùng add-on (vd Cyberchef-for-Splunk) hoặc trích chuỗi bằng <code>rex</code> rồi giải mã ngoài (CyberChef). Đừng khẳng định "đã decode" nếu chưa thực sự làm.</p>
+    </div>
+  </section>
+
+  <!-- ===== 07 ===== -->
+  <section class="sec" id="s07">
+    <div class="sec-h"><span class="num">07</span><h3>Windows — Persistence &amp; né tránh phòng thủ</h3></div>
+    <p class="sub">Nhóm high-fidelity: cài service, tạo scheduled task, xoá log. Những thứ này ít khi "bình thường".</p>
+
+    <h5>Cài service mới (7045)</h5>
+    <div class="code"><div class="cbar"><span class="cl">spl</span><button class="cc">Copy</button></div><pre>index=windows sourcetype="WinEventLog:System" EventCode=7045
+| table _time, ComputerName, Service_Name, Service_File_Name, Service_Start_Type
+<span class="cm"># Cảnh giác Service_File_Name chứa powershell/cmd, hoặc đường dẫn Temp</span>
+| search Service_File_Name IN ("*powershell*","*cmd*","*\\Temp\\*","*.ps1*")</pre></div>
+
+    <h5>Scheduled task được tạo (4698)</h5>
+    <div class="code"><div class="cbar"><span class="cl">spl</span><button class="cc">Copy</button></div><pre>index=windows sourcetype=WinEventLog:Security EventCode=4698
+| table _time, ComputerName, Subject_Account_Name, Task_Name</pre></div>
+
+    <h5>Xoá log — luôn cảnh báo</h5>
+    <div class="code"><div class="cbar"><span class="cl">spl</span><button class="cc">Copy</button></div><pre><span class="cm"># 1102 = xoá Security log; 104 = xoá một event log khác</span>
+(index=windows sourcetype=WinEventLog:Security EventCode=1102)
+  OR (index=windows sourcetype="WinEventLog:System" EventCode=104)
+| table _time, ComputerName, EventCode, Account_Name</pre></div>
+
+    <h5>Né tránh: xoá shadow copy / tắt log</h5>
+    <div class="code"><div class="cbar"><span class="cl">spl · sysmon/4688</span><button class="cc">Copy</button></div><pre>index=windows sourcetype="WinEventLog:Microsoft-Windows-Sysmon/Operational" EventCode=1
+  (CommandLine="*vssadmin*delete*" OR CommandLine="*wevtutil*cl*"
+   OR CommandLine="*wbadmin*delete*" OR CommandLine="*bcdedit*"
+   OR CommandLine="*fsutil*usn*deletejournal*")
+| table _time, Computer, User, Image, CommandLine</pre></div>
+    <div class="note danger"><div class="lbl">Đây là mẫu dùng cho phòng thủ</div><p>Các query trên để <strong>phát hiện</strong> hành vi tấn công trong log của bạn — đúng vai Blue Team. Không phải để thực hiện chúng.</p></div>
+  </section>
+
+  <!-- ===== 08 ===== -->
+  <section class="sec" id="s08">
+    <div class="sec-h"><span class="num">08</span><h3>Linux — Hiểu cấu trúc sự kiện auditd</h3></div>
+    <p class="sub">auditd khó hơn Windows một chút vì <strong>một hành động có thể tách thành nhiều bản ghi</strong>. Hiểu điều này trước khi viết query.</p>
+
+    <p>Mỗi bản ghi có một <code>type=</code> (loại). Một sự kiện logic (vd chạy một lệnh) thường gồm nhiều bản ghi <strong>cùng một id sự kiện</strong> nằm trong trường <code>msg=audit(&lt;thời gian&gt;:&lt;ID&gt;)</code>:</p>
+    <div class="tw"><table>
+      <thead><tr><th class="mono">type=</th><th>Chứa gì</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">SYSCALL</td><td>Lời gọi hệ thống: <code>comm</code>, <code>exe</code>, <code>auid</code>, <code>uid</code>, <code>ppid</code>, <code>pid</code>, <code>success</code>, <code>key</code></td></tr>
+        <tr><td class="mono">EXECVE</td><td>Lệnh &amp; tham số: <code>a0</code>, <code>a1</code>, <code>a2</code>… (a0 = binary, a1+ = đối số)</td></tr>
+        <tr><td class="mono">PROCTITLE</td><td>Toàn bộ dòng lệnh (có thể bị mã hoá hex)</td></tr>
+        <tr><td class="mono">PATH</td><td>Đường dẫn file liên quan (name, inode, mode)</td></tr>
+        <tr><td class="mono">USER_LOGIN / USER_AUTH</td><td>Đăng nhập / xác thực (<code>res=success/failed</code>)</td></tr>
+      </tbody>
+    </table></div>
+
+    <h5>Field cốt lõi</h5>
+    <ul class="plain">
+      <li><code>key</code> — nhãn <code>-k</code> từ rule (đây là "chìa khoá" pivot nhanh nhất — Neo23x0 đặt sẵn, xem Phần 10).</li>
+      <li><code>auid</code> — <em>login uid</em>, dính theo user gốc kể cả sau <code>su/sudo</code>. <code>auid=4294967295</code> (hoặc <code>unset</code>) = tiến trình hệ thống, không có phiên đăng nhập → thường lọc bớt.</li>
+      <li><code>comm</code> (tên lệnh ngắn) vs <code>exe</code> (đường dẫn đầy đủ).</li>
+      <li><code>success=yes/no</code>, <code>syscall</code> (tên nếu bật ENRICHED, không thì là số).</li>
+    </ul>
+
+    <h5>Ghép ngữ cảnh đầy đủ một sự kiện</h5>
+    <div class="code"><div class="cbar"><span class="cl">spl · auditd</span><button class="cc">Copy</button></div><pre><span class="cm"># Gom các bản ghi cùng một sự kiện (SYSCALL+EXECVE+PATH...) theo msg</span>
+index=linux sourcetype=linux:audit
+| transaction msg maxspan=2s
+| table _time, host, key, comm, exe, a0, a1, a2, auid, success
+<span class="cm"># transaction chậm — chỉ dùng khi cần ngữ cảnh; ưu tiên stats khi có thể</span></pre></div>
+  </section>
+
+  <!-- ===== 09 ===== -->
+  <section class="sec" id="s09">
+    <div class="sec-h"><span class="num">09</span><h3>Linux — Bộ SPL</h3></div>
+    <p class="sub">Thay <code>sourcetype=linux:audit</code> bằng sourcetype thật của bạn (Phần 02). Có 2 lối: theo <code>type=</code>/<code>comm=</code> thô, hoặc theo <code>key=</code> của Neo23x0 (gọn hơn — Phần 10).</p>
+
+    <h5>Lệnh được thực thi</h5>
+    <div class="code"><div class="cbar"><span class="cl">spl · auditd</span><button class="cc">Copy</button></div><pre><span class="cm"># Mọi lệnh (bỏ tiến trình hệ thống), xếp theo độ hiếm</span>
+index=linux sourcetype=linux:audit type=EXECVE
+| stats count by a0, a1, host
+| sort count
+
+<span class="cm"># Lệnh do người dùng thật chạy (có phiên đăng nhập)</span>
+index=linux sourcetype=linux:audit type=SYSCALL auid!=unset auid!=4294967295
+| stats count values(exe) as exe by comm, auid, host | sort - count</pre></div>
+
+    <h5>Đăng nhập &amp; xác thực</h5>
+    <div class="code"><div class="cbar"><span class="cl">spl · auditd + syslog</span><button class="cc">Copy</button></div><pre><span class="cm"># Đăng nhập thất bại từ auditd</span>
+index=linux sourcetype=linux:audit type=USER_LOGIN res=failed
+| stats count by acct, addr, host | where count &gt; 5 | sort - count
+
+<span class="cm"># Hoặc từ auth log (nếu bạn ingest /var/log/auth.log|secure)</span>
+index=linux (sourcetype=linux:auth OR sourcetype=linux_secure) "Failed password"
+| rex "for (invalid user )?(?&lt;user&gt;\S+) from (?&lt;src&gt;\d+\.\d+\.\d+\.\d+)"
+| stats count by user, src, host | where count &gt; 5 | sort - count</pre></div>
+
+    <h5>Leo thang đặc quyền (sudo)</h5>
+    <div class="code"><div class="cbar"><span class="cl">spl · auditd</span><button class="cc">Copy</button></div><pre>index=linux sourcetype=linux:audit (type=USER_CMD OR comm=sudo OR comm=su)
+| table _time, host, auid, comm, cmd, success
+<span class="cm"># sudo hỏng liên tục, hoặc sudo bởi acc bất ngờ = đáng xem</span></pre></div>
+
+    <h5>Truy cập file nhạy cảm &amp; sửa cấu hình</h5>
+    <div class="code"><div class="cbar"><span class="cl">spl · auditd</span><button class="cc">Copy</button></div><pre><span class="cm"># Sửa file identity (nếu rule theo dõi /etc/passwd, /etc/shadow, sudoers)</span>
+index=linux sourcetype=linux:audit type=PATH
+  name IN ("/etc/passwd","/etc/shadow","/etc/sudoers","/etc/ssh/sshd_config")
+| stats count by name, host</pre></div>
+
+    <h5>Nạp kernel module (né tránh / rootkit)</h5>
+    <div class="code"><div class="cbar"><span class="cl">spl · auditd</span><button class="cc">Copy</button></div><pre>index=linux sourcetype=linux:audit type=SYSCALL comm IN (modprobe, insmod, rmmod)
+| stats count min(_time) as first by comm, exe, auid, host
+| convert ctime(first) | sort - count</pre></div>
+    <div class="note"><div class="lbl">Nguồn tham khảo</div><p>Mẫu <code>type=SYSCALL comm=modprobe</code> lấy đúng theo cách các detection chính thức của Splunk (research.splunk.com) truy vấn auditd.</p></div>
+  </section>
+
+  <!-- ===== 10 ===== -->
+  <section class="sec" id="s10">
+    <div class="sec-h"><span class="num">10</span><h3>Neo23x0/auditd — cài &amp; áp dụng</h3></div>
+    <p class="sub">Bộ <code>audit.rules</code> do Florian Roth (Neo23x0) tổng hợp: khoá <code>-k</code> đặt tên theo hành vi/ATT&amp;CK, kèm bộ lọc nhiễu hợp lý. Đây là baseline tốt để bắt đầu.</p>
+
+    <h5>Cài &amp; nạp rule</h5>
+    <div class="code"><div class="cbar"><span class="cl">bash · trên máy Linux</span><button class="cc">Copy</button></div><pre><span class="cm"># 1) Tải rule về ĐÚNG thư mục rules.d</span>
+sudo curl -o /etc/audit/rules.d/audit.rules \
+  https://raw.githubusercontent.com/Neo23x0/auditd/master/audit.rules
+
+<span class="cm"># 2) Nạp (augenrules gộp mọi *.rules trong rules.d)</span>
+sudo augenrules --load
+
+<span class="cm"># 3) Khởi động lại dịch vụ</span>
+sudo systemctl restart auditd     <span class="cm"># nếu lỗi: sudo service auditd restart</span>
+
+<span class="cm"># 4) Xác nhận rule đã nạp</span>
+sudo auditctl -l</pre></div>
+
+    <div class="note danger">
+      <div class="lbl">Đặt file đúng chỗ — điểm hay sai nhất</div>
+      <p>Phải để ở <code>/etc/audit/rules.d/audit.rules</code>, <strong>không</strong> phải <code>/etc/audit/audit.rules</code>. File <code>/etc/audit/audit.rules</code> được <code>augenrules</code> <em>tự sinh</em> bằng cách gộp mọi file <code>.rules</code> trong <code>rules.d/</code> — sửa trực tiếp nó sẽ bị ghi đè.</p>
+    </div>
+
+    <h5>Bật ENRICHED cho Splunk map CIM tốt</h5>
+    <div class="code"><div class="cbar"><span class="cl">/etc/audit/auditd.conf</span><button class="cc">Copy</button></div><pre>log_format = ENRICHED
+<span class="cm"># Phân giải sẵn uid/gid/syscall/arch trước khi ghi → Splunk đọc chuẩn hơn</span>
+<span class="cm"># Sau khi sửa: sudo systemctl restart auditd</span></pre></div>
+
+    <h5>Xem bộ <code>key</code> mà rule tạo ra</h5>
+    <div class="code"><div class="cbar"><span class="cl">bash</span><button class="cc">Copy</button></div><pre><span class="cm"># Liệt kê mọi key trong file rule của BẠN (để biết sẽ search key gì)</span>
+grep -oP '(?&lt;=-k )\S+' /etc/audit/rules.d/audit.rules | sort -u
+grep -oP '(?&lt;=key=)\S+'  /etc/audit/rules.d/audit.rules | sort -u</pre></div>
+
+    <h5>Từ <code>key</code> đến SPL</h5>
+    <p>Mỗi rule có <code>-k &lt;tên_key&gt;</code>. Khi rule kích hoạt, dòng log auditd chứa <code>key="&lt;tên_key&gt;"</code>, và Splunk tách thành field <code>key</code>. Nhờ đó bạn pivot cực nhanh theo hành vi:</p>
+    <div class="code"><div class="cbar"><span class="cl">spl · auditd theo key</span><button class="cc">Copy</button></div><pre><span class="cm"># Ví dụ (tên key tuỳ phiên bản rule của bạn — xem lệnh grep ở trên)</span>
+index=linux sourcetype=linux:audit key=audittools
+| stats count by comm, exe, auid, host
+
+index=linux sourcetype=linux:audit key=unauthedfileaccess
+| stats count by exe, auid, host | sort - count
+
+<span class="cm"># Tổng quan: hành vi nào kêu nhiều nhất</span>
+index=linux sourcetype=linux:audit key=*
+| stats count by key | sort - count</pre></div>
+
+    <div class="note warn">
+      <div class="lbl">Ba lưu ý thành thật</div>
+      <p><strong>Key đổi theo phiên bản:</strong> bộ rule mới đã được <em>đơn giản hoá</em>; bản cũ nổi tiếng dùng mã kỹ thuật ATT&amp;CK (vd <code>T1003</code>) làm key, bản master hiện tại dùng key mô tả (<code>audittools</code>, <code>unauthedfileaccess</code>…). Vì vậy hãy <code>grep</code> file của bạn để biết key thật.</p>
+      <p><strong>Nhiễu:</strong> trên máy bận, một số rule sinh log rất nhiều — cần tinh chỉnh/loại trừ (bộ Neo23x0 đã có sẵn nhiều filter cho cron, chrony, AVC…).</p>
+      <p><strong>Theo dõi chính auditd:</strong> kẻ tấn công có thể can thiệp auditd; may là bộ rule này đã tự giám sát công cụ &amp; cấu hình audit (key <code>audittools</code>, theo dõi <code>/etc/audit/</code>) — hãy tạo alert cho những key đó.</p>
+    </div>
+  </section>
+
+  <!-- ===== 11 ===== -->
+  <section class="sec" id="s11">
+    <div class="sec-h"><span class="num">11</span><h3>Từ search đến alert</h3></div>
+    <p class="sub">Query mới là bước một. Giá trị SOC nằm ở việc biến chúng thành cảnh báo chạy tự động, nhanh và ít false positive.</p>
+
+    <h5>Lưu thành alert</h5>
+    <p>Chạy query → <em>Save As → Alert</em>. Chọn lịch (cron), điều kiện kích hoạt (vd "số kết quả &gt; 0"), và <strong>throttle</strong> để khỏi spam. Thêm hành động: email, webhook, hoặc tạo notable (nếu có Enterprise Security).</p>
+
+    <h5>Tốc độ: <code>tstats</code> &amp; data model</h5>
+    <div class="code"><div class="cbar"><span class="cl">spl · tstats</span><button class="cc">Copy</button></div><pre><span class="cm"># Nếu TA tuân CIM, dùng datamodel để query nhanh &amp; "khả chuyển"</span>
+| tstats count from datamodel=Endpoint.Processes
+  by Processes.dest, Processes.process_name, Processes.parent_process_name
+| rename Processes.* as *
+| sort - count
+<span class="cm"># tstats chạy trên chỉ mục tăng tốc → nhanh hơn search thường rất nhiều</span></pre></div>
+
+    <h5>Giảm false positive bằng lookup allowlist</h5>
+    <div class="code"><div class="cbar"><span class="cl">spl</span><button class="cc">Copy</button></div><pre><span class="cm"># Loại các host/tiến trình đã biết là lành bằng bảng lookup</span>
+index=windows sourcetype="WinEventLog:Microsoft-Windows-Sysmon/Operational" EventCode=1
+  Image IN ("*rundll32.exe","*regsvr32.exe")
+| lookup known_good_processes Image OUTPUT is_known
+| where isnull(is_known)
+| table _time, Computer, Image, CommandLine</pre></div>
+    <div class="note ok">
+      <div class="lbl">Thói quen tốt</div>
+      <p>Lọc sớm ở base search; ưu tiên <code>stats</code>/<code>tstats</code> hơn <code>join</code>/<code>transaction</code>; đóng gói base search hay dùng thành <em>macro</em>; và duy trì allowlist bằng lookup thay vì nhồi <code>NOT</code> dài dằng dặc vào query.</p>
+    </div>
+  </section>
+
+  <!-- ===== CHEAT ===== -->
+  <section class="sec" id="scheat">
+    <div class="sec-h"><span class="num">A</span><h3>Cheat sheet &amp; tài nguyên</h3></div>
+
+    <h5>Windows EventCode hay dùng</h5>
+    <div class="tw"><table>
+      <thead><tr><th class="mono">ID</th><th>Nghĩa</th><th class="mono">ID</th><th>Nghĩa</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">4624/4625</td><td>Logon OK/fail</td><td class="mono">4688</td><td>Tạo tiến trình</td></tr>
+        <tr><td class="mono">4672</td><td>Logon admin</td><td class="mono">7045</td><td>Cài service (System)</td></tr>
+        <tr><td class="mono">4720/4726</td><td>Tạo/xoá user</td><td class="mono">4698</td><td>Tạo scheduled task</td></tr>
+        <tr><td class="mono">4728/4732</td><td>Thêm vào nhóm</td><td class="mono">1102/104</td><td>Xoá log</td></tr>
+        <tr><td class="mono">4769</td><td>Kerberos ticket</td><td class="mono">4740</td><td>Khoá tài khoản</td></tr>
+      </tbody>
+    </table></div>
+
+    <h5>Sysmon EventCode</h5>
+    <div class="prow">
+      <span class="pill">1 process</span><span class="pill">3 network</span><span class="pill">7 image load</span>
+      <span class="pill">8 remote thread</span><span class="pill">10 process access</span><span class="pill">11 file create</span>
+      <span class="pill">13 registry</span><span class="pill">22 DNS</span>
+    </div>
+
+    <h5>auditd — type &amp; field</h5>
+    <div class="prow">
+      <span class="pill">type=SYSCALL</span><span class="pill">type=EXECVE</span><span class="pill">type=PROCTITLE</span>
+      <span class="pill">type=PATH</span><span class="pill">key=</span><span class="pill">comm / exe</span>
+      <span class="pill">auid (login uid)</span><span class="pill">success</span>
+    </div>
+
+    <h5>Snippet kiểm tra nhanh môi trường</h5>
+    <div class="code"><div class="cbar"><span class="cl">spl</span><button class="cc">Copy</button></div><pre>index=windows | stats count by sourcetype
+index=linux   | stats count by sourcetype
+&lt;bất kỳ base search&gt; | head 1        <span class="cm"># soi field thật</span></pre></div>
+
+    <h5>Tài nguyên (đã kiểm chứng)</h5>
+    <ul class="plain">
+      <li><strong>Splunk Security Content</strong> — <a href="https://research.splunk.com" target="_blank" rel="noopener">research.splunk.com</a>: kho detection SPL miễn phí (Windows, Sysmon, <em>Linux Auditd</em>) do Splunk Threat Research viết.</li>
+      <li><strong>Tài liệu Splunk</strong> — <a href="https://docs.splunk.com" target="_blank" rel="noopener">docs.splunk.com</a> (SPL reference, Add-on for *nix cấu hình auditd).</li>
+      <li><strong>Neo23x0/auditd</strong> — <a href="https://github.com/Neo23x0/auditd" target="_blank" rel="noopener">github.com/Neo23x0/auditd</a> (bộ rule + release notes).</li>
+      <li><strong>Sysmon config</strong> — SwiftOnSecurity/sysmon-config, olafhartong/sysmon-modular.</li>
+      <li><strong>Add-on cần có</strong>: Splunk_TA_windows, Splunk Add-on for Sysmon, Splunk_TA_nix (+ add-on auditd chuyên nếu field auditd chưa tốt).</li>
+      <li>Ôn EventID &amp; kỹ thuật: sổ tay <em>Purple Team Lab</em> bạn đã có.</li>
+    </ul>
+
+    <div class="note">
+      <div class="lbl">Cam kết nguồn</div>
+      <p>Sourcetype/field (EventCode, <code>Image</code>/<code>CommandLine</code> của Sysmon, <code>linux:audit</code>/<code>type=</code>/<code>key=</code> của auditd), cách cài Neo23x0 và <code>log_format=ENRICHED</code> đều đối chiếu docs Splunk, research.splunk.com và repo chính thức. Dù vậy, <strong>tên field ở mỗi hệ mỗi khác</strong> — luôn kiểm chứng bằng Phần 02 trước khi tin một query trả về rỗng.</p>
+    </div>
+  </section>
+
+
+  <div style="padding:34px 0 10px;color:var(--faint);font-family:var(--mono);font-size:12px;border-top:1px solid var(--line);margin-top:20px">
+    Tên field &amp; sourcetype phụ thuộc TA/cấu hình của bạn — luôn kiểm chứng bằng chính dữ liệu (xem Phần 02). Đối chiếu docs.splunk.com &amp; research.splunk.com.
+  </div>
+</main>
+
+<button id="backtop" aria-label="Lên đầu">↑</button>
+<script>
+(function(){
+  var prog=document.getElementById('prog'),bt=document.getElementById('backtop');
+  function onScroll(){var h=document.documentElement,st=h.scrollTop||document.body.scrollTop;var sh=(h.scrollHeight-h.clientHeight)||1;prog.style.width=(st/sh*100)+'%';bt.classList.toggle('show',st>600);}
+  document.addEventListener('scroll',onScroll,{passive:true});onScroll();
+  bt.onclick=function(){window.scrollTo({top:0,behavior:'smooth'});};
+  var sb=document.getElementById('sb'),ov=document.getElementById('ov'),ham=document.getElementById('ham');
+  function op(){sb.classList.add('open');ov.classList.add('show');}function cl(){sb.classList.remove('open');ov.classList.remove('show');}
+  if(ham)ham.onclick=op;ov.onclick=cl;document.querySelectorAll('.toc a').forEach(function(a){a.addEventListener('click',cl);});
+  function wireCopy(){document.querySelectorAll('.code').forEach(function(b){var btn=b.querySelector('.cc');if(!btn||btn.dataset.w)return;btn.dataset.w=1;btn.onclick=function(){var pre=b.querySelector('pre');var t=pre?pre.innerText:'';navigator.clipboard.writeText(t).then(function(){var o=btn.textContent;btn.textContent='đã chép ✓';btn.classList.add('done');setTimeout(function(){btn.textContent=o;btn.classList.remove('done');},1400);});};});}
+  function wireSpy(){var links=[].slice.call(document.querySelectorAll('.toc a'));var map={};links.forEach(function(l){map[l.getAttribute('href').slice(1)]=l;});var obs=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){links.forEach(function(l){l.classList.remove('on');});var l=map[e.target.id];if(l){l.classList.add('on');l.scrollIntoView({block:'nearest'});}}});},{rootMargin:'-15% 0px -70% 0px'});document.querySelectorAll('section[id]').forEach(function(s){obs.observe(s);});}
+  var q=document.getElementById('q');
+  if(q){q.addEventListener('input',function(){var v=q.value.toLowerCase().trim();document.querySelectorAll('.toc a').forEach(function(a){a.style.display=(!v||a.textContent.toLowerCase().indexOf(v)>-1)?'':'none';});document.querySelectorAll('.toc .grp').forEach(function(g){g.style.display=v?'none':'';});});
+    q.addEventListener('keydown',function(e){if(e.key==='Enter'){var vis=[].slice.call(document.querySelectorAll('.toc a')).filter(function(a){return a.style.display!=='none';});if(vis[0]){location.hash=vis[0].getAttribute('href');q.value='';q.dispatchEvent(new Event('input'));}}if(e.key==='Escape'){q.value='';q.dispatchEvent(new Event('input'));q.blur();}});}
+  document.addEventListener('keydown',function(e){if(e.key==='/'&&document.activeElement!==q){e.preventDefault();if(q)q.focus();}});
+  window.__init=function(){wireCopy();wireSpy();};
+  if(document.readyState!=='loading')window.__init();else document.addEventListener('DOMContentLoaded',window.__init);
+})();
+</script>
+</body>
+</html>
